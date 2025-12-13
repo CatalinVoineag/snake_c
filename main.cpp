@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <memory>
 #include <unistd.h>
 #include <vector>
 
@@ -23,25 +24,17 @@ enum direction_t {
   RIGHT,
 };
  
-struct player_t {
-  int position[18][32];
-  int size;
-  int head_hight;
-  int head_width;
-  int tail_hight;
-  int tail_width;
+struct Node {
+  int hight;
+  int width;
+  bool head;
+  bool tail;
   direction_t direction;
+  struct Node* next;
 };
 
-global_variable player_t player = {
-  .position = {{ 12, 13 }, { 13, 13 }, { 14, 13 }, {15, 13}, {16, 13}, {17, 13}},
-  .size = 6,
-  .head_hight = player.position[0][0],
-  .head_width = player.position[0][1],
-  .tail_hight = player.position[player.size - 1][0],
-  .tail_width = player.position[player.size - 1][1],
-  .direction = UP
-};
+global_variable int size = 5;
+global_variable std::vector<std::unique_ptr<Node>> player_nodes;
 
 global_variable int map[18][32] {
   { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
@@ -69,99 +62,107 @@ enum map_coordinates {
   HEIGHT
 };
 
-bool can_change_direction(direction_t intended_direction) {
-  switch(intended_direction) {
+void set_player() {
+  // head
+  player_nodes.push_back(std::make_unique<Node>(
+        Node{ .hight = 12, .width = 13, .head = true, .tail = false, .direction = UP}
+        ));
+  player_nodes.push_back(std::make_unique<Node>(
+        Node{ .hight = 13, .width = 13, .head = false, .tail = false}
+        ));
+  // tail
+  player_nodes.push_back(std::make_unique<Node>(
+        Node{ .hight = 14, .width = 13, .head = false, .tail = false}
+        ));
+
+  player_nodes.push_back(std::make_unique<Node>(
+        Node{ .hight = 15, .width = 13, .head = false, .tail = false}
+        ));
+
+  player_nodes.push_back(std::make_unique<Node>(
+        Node{ .hight = 16, .width = 13, .head = false, .tail = true}
+        ));
+
+  player_nodes[0].get()->next = player_nodes[1].get();
+  player_nodes[1].get()->next = player_nodes[2].get();
+  player_nodes[2].get()->next = player_nodes[3].get();
+  player_nodes[3].get()->next = player_nodes[4].get();
+}
+
+void move(direction_t direction) {
+  int prev_hight = player_nodes[0].get()->hight;
+  int prev_width = player_nodes[0].get()->width; 
+
+  Node *node = player_nodes[0].get();
+  switch(direction) {
     case UP:
-      if (player.head_width == player.position[1][1] && player.direction != DOWN) {
-        return true;
+      if (node->hight - 1 == node->next->hight) { return; }
+
+      if (node->hight - 1 < 0) {
+        node->hight = 17;
+      } else {
+        node->hight--;
       }
       break;
-    case DOWN:
-      if (player.head_width != player.position[1][1] && player.direction != UP) {
-        return true;
+    case DOWN: 
+      if (node->hight + 1 == node->next->hight) { return; }
+
+      if (node->hight + 1 > 17) {
+        node->hight = 0;
+      } else {
+        node->hight++;
       }
       break;
     case RIGHT:
-      if ((player.head_width == player.position[1][1] || player.head_hight == player.position[1][0])
-          && player.direction != LEFT) {
-        return true;
+      if (node->width + 1 == node->next->width) { return; }
+
+      if (node->width + 1 > 31) {
+        node->width = 0;
+      } else {
+        node->width++;
       }
       break;
     case LEFT:
-      if ((player.head_width == player.position[1][1] || player.head_hight == player.position[1][0])
-          && player.direction != RIGHT) {
-        return true;
+      if (node->width - 1 == node->next->width) { return; }
+
+      if (node->width - 1 < 0) {
+        node->width = 31;
+      } else {
+        node->width--;
       }
       break;
   }
-  return false;
+
+  while (node->next != NULL) {
+    Node copy = *node->next;
+
+    node = node->next;
+    node->hight = prev_hight;
+    node->width = prev_width;
+
+    prev_hight = copy.hight;
+    prev_width = copy.width;
+  }
+
+  map[prev_hight][prev_width] = 0;
 }
 
 void move_player(direction_t direction) {
   switch(direction) {
     case UP: {
-      if (can_change_direction(direction) == true) {
-        int y = player.position[player.size - 1][0];
-        int x = player.position[player.size - 1][1];
-
-        for (int i = 0; i < player.size; i++) {
-          player.position[i][0]--;
-        }
-
-        map[y][x] = 0;
-        player.direction = direction;
-      }
+      move(direction);
       break;
     }
     case DOWN: {
-      if (can_change_direction(direction) == true) {
-        int y = player.position[0][0];
-        int x = player.position[player.size - 1][1];
-        for (int i = 0; i < player.size; i++) {
-          player.position[i][0]++;
-        }
-
-        map[y][x] = 0;
-        player.direction = direction;
-      }
+      move(direction);
       break;
     }
     case RIGHT: {
-      if (can_change_direction(direction) == true) {
-        int y = player.position[player.size - 1][0];
-        int x = player.position[player.size - 1][1];
-
-        for (int i = 0; i < player.size; i++) {
-          if (player.position[i][0] == player.head_hight) {
-            player.position[i][1]++;
-          } 
-          if (player.position[i][0] != player.head_hight) {
-            player.position[i][0]--;
-          } 
-        }
-
-        map[y][x] = 0;
-        player.direction = direction;
-      }
+      move(direction);
       break;
     }
     case LEFT: {
-      if (can_change_direction(direction) == true) {
-        int y = player.position[player.size - 1][0];
-        int x = player.position[player.size - 1][1];
-
-        for (int i = 0; i < player.size; i++) {
-          if (player.position[i][0] == player.head_hight) {
-            player.position[i][1]--;
-          } 
-          if (player.position[i][0] != player.head_hight) {
-            player.position[i][0]--;
-          } 
-        }
-
-        map[y][x] = 0;
-        player.direction = direction;
-      }
+      move(direction);
       break;
     }
   }
@@ -200,14 +201,15 @@ int main(){
   }
 
   SDL_Keycode keycode;
+  set_player();
 
   while (running) {
     SDL_Event event;
 
-    // player function 
-    for (int i = 0; i < player.size; i++) {
-      int y = player.position[i][0];
-      int x = player.position[i][1];
+    for (int i = 0; i < size; i++) {
+      Node *node = player_nodes[i].get();
+      int y = node->hight;
+      int x = node->width;
 
       if (i == 0) {
         map[y][x] = 3;
@@ -299,9 +301,9 @@ int main(){
       }
     }
 
-    printf("Player HEAD: %d - %d\n", player.position[0][0], player.position[0][1]);
-    printf("Player MID: %d - %d\n", player.position[1][0], player.position[1][1]);
-    printf("Player TAIL: %d - %d\n\n", player.position[player.size -1][0], player.position[player.size - 1][1]);
+    printf("Player HEAD: %d - %d\n", player_nodes[0].get()->hight, player_nodes[0].get()->width);
+    printf("Player MID: %d - %d\n", player_nodes[1].get()->hight, player_nodes[1].get()->width);
+    printf("Player TAIL: %d - %d\n\n", player_nodes[2].get()->hight, player_nodes[2].get()->width);
     SDL_RenderPresent(renderer);
   }
 
